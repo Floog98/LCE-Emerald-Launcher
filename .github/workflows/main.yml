@@ -2,6 +2,9 @@
 name: Build Emerald Launcher (Linux)
 
 on:
+  push:
+    branches:
+      - projectradium
   workflow_dispatch:
 
 jobs:
@@ -9,9 +12,10 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
-      - name: Checkout repository
+      - name: Checkout projectradium
         uses: actions/checkout@v4
         with:
+          ref: projectradium
           submodules: recursive
 
       - name: Install dependencies
