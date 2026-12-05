@@ -24,8 +24,15 @@ struct SDL_Window;
 struct SDL_Renderer;
 struct SDL_Gamepad;
 namespace emerald::ui {
+class ArcEditorView;
+class ColEditorView;
+class LocEditorView;
+class PckEditorView;
 class VersionsView;
 class WorkshopView;
+}
+namespace emerald::edb {
+class Server;
 }
 namespace emerald::app {
 class Application {
@@ -58,8 +65,13 @@ private:
   launch::LaunchService launch_;
   lce::LceOnlineService lce_online_;
   std::unique_ptr<lazuli::UiSystem> ui_;
+  std::unique_ptr<edb::Server> edb_;
   ui::VersionsView *versions_view_ = nullptr;
   ui::WorkshopView *workshop_view_ = nullptr;
+  ui::PckEditorView *pck_editor_view_ = nullptr;
+  ui::ColEditorView *col_editor_view_ = nullptr;
+  ui::ArcEditorView *arc_editor_view_ = nullptr;
+  ui::LocEditorView *loc_editor_view_ = nullptr;
   ui::UiServices ui_services_;
   ui::ClickVfx click_vfx_;
   std::vector<SDL_Gamepad *> gamepads_;

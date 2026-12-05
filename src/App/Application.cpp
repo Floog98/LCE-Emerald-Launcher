@@ -2,12 +2,18 @@
 #include "Core/EmbeddedAssets.hpp"
 #include "Core/Log.hpp"
 #include "Core/Paths.hpp"
+#include "EDB/Commands.hpp"
+#include "EDB/EdbServer.hpp"
 #include "Launch/Servers.hpp"
 #include "Migration/Migration.hpp"
 #include "Skins/SkinElements.hpp"
 #include "Skins/SkinSync.hpp"
 #include "Skins/SkinUiState.hpp"
 #include "Ui/AppViews.hpp"
+#include "Ui/Views/ArcEditorView.hpp"
+#include "Ui/Views/ColEditorView.hpp"
+#include "Ui/Views/LocEditorView.hpp"
+#include "Ui/Views/PckEditorView.hpp"
 #include "Ui/Views/VersionsView.hpp"
 #include "Ui/Views/WorkshopView.hpp"
 #include "lazuli/Log.hpp"
@@ -19,7 +25,9 @@
 #include <format>
 #include <optional>
 #include <string_view>
+#include <thread>
 #include <vector>
+namespace fs = std::filesystem;
 namespace emerald::app {
 namespace {
 constexpr int kDefaultWindowWidth = 1280;
@@ -44,6 +52,17 @@ std::filesystem::path bundle_root() {
     if (core::embedded::is_extracted(bundled)) {
       return bundled;
     }
+    std::thread cweanupruntimes([]() {
+        std::error_code ec;
+        for (const auto& entry : fs::directory_iterator(core::app_data_dir() / "runtime", ec)) {
+            ec.clear();
+            if (entry.is_directory(ec) && entry.path().filename() != core::embedded::build_id().data()) {
+                fs::remove_all(entry.path(), ec);
+                if (ec) core::error(std::format("assets: failed to delete runtime {}: {}", entry.path().string(), ec.message()));
+            }
+         }
+    });
+    cweanupruntimes.detach();
     if (core::embedded::extract_to(bundled)) {
       return bundled;
     }
@@ -259,7 +278,8 @@ bool Application::initialize(const std::vector<std::string_view>& args) {
   ui_ = std::make_unique<lazuli::UiSystem>(renderer_, ui_docs_root, public_root,
                                            resource_root / "i18n");
   ui_->set_status_text(EMERALD_VERSION_TEXT);
-  ui::register_views(*ui_, &versions_view_, &workshop_view_);
+  ui::register_views(*ui_, &versions_view_, &workshop_view_, &pck_editor_view_,
+                     &col_editor_view_, &arc_editor_view_, &loc_editor_view_);
   ui::UiServices &services = ui_services_;
   services.config = &config_;
   services.playtime = &playtime_;
@@ -316,6 +336,9 @@ bool Application::initialize(const std::vector<std::string_view>& args) {
     }
     if (name == "settings.back" || name == "skineditor.back" ||
         name == "goldmapper.back" || name == "goldmapper.modal.cancel" ||
+        name == "devtools.back" || name == "pck.back" || name == "col.back" ||
+        name == "pck.rename.cancel" || name == "pck.prop.add.cancel" ||
+        name == "pck.type.cancel" || name == "pck.add.cancel" ||
         name == "quit") {
       return lazuli::UiSound::Back;
     }
@@ -388,6 +411,12 @@ bool Application::initialize(const std::vector<std::string_view>& args) {
     return false;
   }
   ui_->set_language(config_.data().language.value_or("en"));
+  edb_ = std::make_unique<edb::Server>();
+  edb::register_commands(*edb_, *ui_);
+  launch_.set_edb_token(edb_->token());
+  if (!edb_->start()) {
+    core::warn("edb: server unavailable");
+  }
   //neo: note: dont args[0] without checking length first.. it segfaults lol
   if (!args.empty() && args.size() > 0) { //neo: im very scared of segfaults.
       if (args.at(0).starts_with("emerald://") || args.at(0).starts_with("emeraldlauncher://") || args.at(0).starts_with("discord-1482504445152460871://")) {
@@ -484,6 +513,10 @@ void Application::handle_hyperlink(std::string_view url) {
 }
 
 void Application::shutdown() {
+  if (edb_) {
+    edb_->stop();
+    edb_.reset();
+  }
   workshop_.stop();
   update_checker_.stop();
   audio_.shutdown();
@@ -643,6 +676,22 @@ void Application::render() {
   if (skins::SkinUiState::instance().consume_picks(config_, public_root_)) {
     ui_->invalidate();
   }
+  if (pck_editor_view_ != nullptr &&
+      pck_editor_view_->consume_file_picks(ui_services_)) {
+    ui_->invalidate();
+  }
+  if (col_editor_view_ != nullptr &&
+      col_editor_view_->consume_file_picks(ui_services_)) {
+    ui_->invalidate();
+  }
+  if (arc_editor_view_ != nullptr &&
+      arc_editor_view_->consume_file_picks(ui_services_)) {
+    ui_->invalidate();
+  }
+  if (loc_editor_view_ != nullptr &&
+      loc_editor_view_->consume_file_picks(ui_services_)) {
+    ui_->invalidate();
+  }
   if (skins::SkinUiState::instance().sync_needed) {
     skins::SkinUiState::instance().sync_needed = false;
     skins::sync_skin_pck(config_.data(), public_root_,
@@ -792,6 +841,9 @@ int Application::run(const std::vector<std::string_view>& args) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
       handle_event(event);
+    }
+    if (edb_ != nullptr) {
+      edb_->drain();
     }
     render();
   }

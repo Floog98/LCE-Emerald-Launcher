@@ -1,6 +1,7 @@
 set(EMERALD_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
 option(EMERALD_ANDROID "Build the launcher as an Android shared library" OFF)
 file(MAKE_DIRECTORY "${EMERALD_GENERATED_DIR}")
+add_subdirectory(Formats)
 set(EMERALD_EMBED_OUTPUT "${EMERALD_GENERATED_DIR}/EmbeddedAssets.cpp")
 if(EMERALD_PREGENERATED_EMBED)
     set(EMERALD_EMBED_OUTPUT "${EMERALD_PREGENERATED_EMBED}")
@@ -151,11 +152,16 @@ set(EMERALD_UI_SOURCES #neo: yes im listing them manually. i need a specific ord
     Ui/Views/CreditsView.cpp
     Ui/Views/SkinsView.cpp
     Ui/Views/SkinEditorView.cpp
+    Ui/Views/ScreenshotsView.cpp
     Ui/Views/GoldMapperView.cpp
     Ui/Views/WorkshopView.cpp
+    Ui/Views/DevToolsView.cpp
+    Ui/Views/PckEditorView.cpp
+    Ui/Views/ColEditorView.cpp
+    Ui/Views/ArcEditorView.cpp
+    Ui/Views/LocEditorView.cpp
     Skins/SkinLibrary.cpp
     Skins/SkinAssets.cpp
-    Skins/SkinPck.cpp
     Skins/SkinFetch.cpp
     Skins/SkinSync.cpp
     Skins/SkinModel3D.cpp
@@ -169,6 +175,7 @@ target_link_libraries(emerald_ui
     PUBLIC
         emerald_core
         emerald_audio
+        emerald_formats
         lazuli
     PRIVATE
         SDL3::SDL3
@@ -178,11 +185,14 @@ target_link_libraries(emerald_ui
 )
 
 emerald_apply_warnings(emerald_ui)
+set(EMERALD_APP_SOURCES
+    Main.cpp
+    App/Application.cpp
+    EDB/EdbServer.cpp
+    EDB/Commands.cpp
+)
 if(EMERALD_ANDROID)
-    add_library(emerald SHARED
-        Main.cpp
-        App/Application.cpp
-    )
+    add_library(emerald SHARED ${EMERALD_APP_SOURCES})
     set_target_properties(emerald PROPERTIES
         OUTPUT_NAME "main"
     )
@@ -191,8 +201,7 @@ else()
     add_executable(emerald
         WIN32
         MACOSX_BUNDLE
-        Main.cpp
-        App/Application.cpp
+        ${EMERALD_APP_SOURCES}
     )
 
     set_target_properties(emerald PROPERTIES
